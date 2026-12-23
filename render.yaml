@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: mogu-novel-studio
+    runtime: node
+    plan: free
+    buildCommand: echo "Zero external dependencies - ready to run"
+    startCommand: node server.mjs
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: AUTH_SECRET
+        generateValue: true
+      - key: GITHUB_STORAGE_REPO
+        sync: false
+      - key: GITHUB_STORAGE_TOKEN
+        sync: false

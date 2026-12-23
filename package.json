@@ -1,0 +1,22 @@
+{
+  "name": "mogu-novel-studio",
+  "version": "4.0.0",
+  "description": "墨骨写作台 (Mogu Novel Studio) — 开源跨设备中文商业网文去 AI 化写作工作台（支持多用户账号登录、云端配置加密同步、细纲边界锁与实时去 AI 味审计）",
+  "type": "module",
+  "main": "server.mjs",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "novel",
+    "ai-writing",
+    "chinese-novel",
+    "de-ai",
+    "tomato-novel",
+    "story-bible"
+  ],
+  "license": "MIT"
+}

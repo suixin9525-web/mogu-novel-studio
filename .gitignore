@@ -1,0 +1,18 @@
+# User private novels, accounts, encrypted API settings & backups (NEVER commit!)
+data/
+_backups/
+*.enc.json
+.auth_secret
+.legacy_claimed
+
+# Environment & secrets
+.env
+.env.*
+
+# Runtime & OS
+node_modules/
+*.log
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db
