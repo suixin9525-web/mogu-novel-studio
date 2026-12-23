@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>墨骨 · 中文小说去AI化写作工作台</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="view-write">
+  <!-- Top Bar -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <span class="brand-seal">墨</span>
+        <div class="brand-text">
+          <span class="brand-name">墨骨写作台</span>
+          <span class="brand-sub">去AI规则引擎 · 分层剧情架构</span>
+        </div>
+      </div>
+      <div class="project-picker">
+        <select id="projectSelect" title="切换作品"></select>
+        <button class="btn btn-ghost btn-sm" id="btnNewProject">+ 新书</button>
+      </div>
+    </div>
+
+    <nav class="nav-tabs" id="mainNav">
+      <button class="nav-tab" data-view="shelf">作家书架</button>
+      <button class="nav-tab active" data-view="write">写作台</button>
+      <button class="nav-tab" data-view="outline">总纲与卷纲</button>
+      <button class="nav-tab" data-view="codex">设定库 Codex</button>
+      <button class="nav-tab" data-view="ledger">账本与伏笔</button>
+    </nav>
+
+    <div class="topbar-right">
+      <span class="save-indicator" id="saveIndicator" title="自动保存状态">已同步</span>
+      <button class="btn btn-ghost btn-sm" id="btnSaveNow" title="Ctrl+S 立即保存并写入历史版本">保存</button>
+      <button class="btn btn-ghost btn-sm" id="btnOpenExport">导出 / 备份</button>
+      <button class="btn btn-ghost btn-sm" id="btnApiSettings">API 设置</button>
+      <span class="user-pill hidden" id="userAccountPill" title="当前登录账号（多电脑同步书库与配置）">👤 <span id="userAccountName"></span></span>
+      <button class="btn btn-ghost btn-sm hidden" id="btnLogout" title="退出当前账号">退出</button>
+      <button class="btn btn-ghost btn-sm btn-drawer-toggle" id="btnToggleRightDrawer" aria-label="展开或收起右侧审计与副导演面板">审计 / 副导演</button>
+    </div>
+  </header>
+
+  <!-- Main 3-Column Studio -->
+  <div class="studio-shell">
+    <!-- Left Rail: Chapters & Active Codex Injection -->
+    <aside class="sidebar-left">
+      <div class="panel-section">
+        <div class="section-head">
+          <span>章节目录</span>
+          <div class="section-head-actions">
+            <button class="btn btn-ghost btn-xs" id="btnImportChaptersRail" title="从 MD/TXT 批量导入逐章细纲并生成章节目录">📥 导细纲</button>
+            <button class="btn btn-ghost btn-xs" id="btnAddChapter">+ 新建章</button>
+          </div>
+        </div>
+        <div class="chapter-list" id="chapterList"></div>
+        <div class="trash-drawer-wrap">
+          <button class="trash-toggle" id="btnToggleTrash">
+            <span>🗑 回收站</span>
+            <span class="pill-count muted" id="trashCount">0</span>
+          </button>
+          <div class="trash-list hidden" id="trashList"></div>
+        </div>
+      </div>
+
+      <div class="panel-section injected-section">
+        <div class="section-head">
+          <span>本章自动注入 Codex</span>
+          <span class="pill-count" id="injectedCount">0</span>
+        </div>
+        <p class="tiny-hint">根据细纲、标题与上章末尾自动匹配，防长篇失忆</p>
+        <div class="injected-tags" id="injectedCodexTags"></div>
+      </div>
+    </aside>
+
+    <!-- Center Workspace -->
+    <main class="workspace-center">
+      <!-- GLOBAL ALERTS: Broken files & Multi-tab 409 Conflict -->
+      <div id="brokenFilesBanner" class="alert-banner broken-banner hidden" role="alert">
+        <span id="brokenFilesText"></span>
+        <button class="btn btn-ghost btn-xs" id="btnDismissBroken">知道了</button>
+      </div>
+      <div id="conflictBanner" class="alert-banner conflict-banner hidden" role="alert">
+        <span id="conflictBannerText">另一窗口已修改本书，请刷新后继续</span>
+        <button class="btn btn-primary btn-xs" id="btnReloadLatest">🔄 刷新加载最新版</button>
+      </div>
+
+      <!-- EMPTY WELCOME GUIDE (when no projects exist) -->
+      <div class="welcome-empty hidden" id="welcomeEmptyState">
+        <div class="welcome-card">
+          <div class="welcome-stamp">墨</div>
+          <h2 class="welcome-title">欢迎来到墨骨写作台</h2>
+          <p class="welcome-desc">当前还没有本地作品，先建一本新书或导入 JSON 备份开始创作。</p>
+          <div class="welcome-actions">
+            <button class="btn btn-primary" id="btnWelcomeNewProject">+ 创建第一部作品</button>
+            <button class="btn btn-ghost" id="btnWelcomeImport">📥 导入 JSON 备份</button>
+          </div>
+        </div>
+      </div>
+      <!-- VIEW: BOOKSHELF (作家工作台仪表盘) -->
+      <section class="view-pane" id="view-shelf">
+        <div class="pane-scroll">
+          <div class="pane-header row-between">
+            <div>
+              <h2>作家书架与码字看板</h2>
+              <p>像番茄/起点作家后台一样统一管理作品、章节状态、历史快照与备份，叠加 AI 自动生成</p>
+            </div>
+            <div class="row-actions">
+              <button class="btn btn-ghost btn-sm" id="btnImportBackupShelf">📥 导入 JSON 备份</button>
+              <button class="btn btn-primary btn-sm" id="btnNewProjectShelf">+ 创建新作品</button>
+            </div>
+          </div>
+
+          <div class="writer-kpi-grid" id="writerKpiGrid"></div>
+
+          <div class="shelf-chart-card">
+            <div class="row-between">
+              <h3>近 7 日码字走势</h3>
+              <span class="tiny-hint" id="last7TotalLabel">累计 0 字</span>
+            </div>
+            <div class="mini-bar-chart" id="dailyBarChart"></div>
+          </div>
+
+          <div class="shelf-grid-head">
+            <h3>我的作品（<span id="shelfBookCount">0</span>）</h3>
+          </div>
+          <div class="shelf-grid" id="shelfGrid"></div>
+        </div>
+      </section>
+
+      <!-- VIEW: WRITE -->
+      <section class="view-pane active" id="view-write">
+        <div class="draft-banner hidden" id="draftRecoveryBanner">
+          <span id="draftRecoveryText">检测到一份比服务端更新的本地未保存草稿</span>
+          <div class="row-actions">
+            <button class="btn btn-primary btn-xs" id="btnRestoreDraft">恢复草稿</button>
+            <button class="btn btn-ghost btn-xs" id="btnDiscardDraft">忽略</button>
+          </div>
+        </div>
+
+        <div class="chapter-toolbar">
+          <div class="ch-title-wrap">
+            <span class="ch-num-badge" id="activeChNum">第1章</span>
+            <input type="text" id="chapterTitleInput" class="ch-title-input" placeholder="输入本章标题…" aria-label="本章标题" />
+            <select id="chapterStatusSelect" class="status-select" title="章节状态" aria-label="章节状态"></select>
+          </div>
+          <div class="editor-modes">
+            <button class="btn btn-ghost btn-xs" id="btnSaveSnapshot" title="保存当前正文为一个独立历史版本">存快照</button>
+            <button class="btn btn-ghost btn-xs" id="btnOpenHistory" title="查看与回滚历史版本快照">历史版本</button>
+            <button class="mode-btn active" data-mode="edit">编辑</button>
+            <button class="mode-btn" data-mode="highlight">破绽高亮</button>
+            <button class="mode-btn" data-mode="mobile">竖屏 375px</button>
+            <button class="btn btn-ghost btn-xs" id="btnToggleBeat">收起细纲</button>
+            <button class="btn btn-ghost btn-xs" id="btnToggleFocus" title="隐藏/显示左右侧栏，进入专注码字">专注</button>
+          </div>
+        </div>
+
+        <!-- Collapsible Node-Feeding Beat Sheet -->
+        <div class="beat-drawer" id="beatDrawer">
+          <div class="beat-drawer-head">
+            <span>节点喂料章纲（先喂具体事实与动作，再生成正文）</span>
+            <div class="beat-head-actions">
+              <button class="btn btn-ghost btn-xs" id="btnImportBeatFile" title="从 MD/TXT 导入当前章细纲或批量导入逐章细纲">📥 导入细纲</button>
+              <button class="btn btn-ghost btn-xs" id="btnQuickGenBeat">AI 生成本章细纲</button>
+              <button class="btn btn-primary btn-xs" id="btnQuickDraft">按细纲生成正文</button>
+            </div>
+          </div>
+          <div class="beat-grid">
+            <label class="field">
+              <span>严格视角</span>
+              <input type="text" id="beatPov" placeholder="如：严格第三人称有限视角（陈放）" />
+            </label>
+            <label class="field">
+              <span>目标—阻碍—代价（三元冲突）</span>
+              <input type="text" id="beatGoalConflict" placeholder="想要什么 / 谁拦着 / 失败付出什么具体代价" />
+            </label>
+            <label class="field">
+              <span>关键破局筹码（最多 3 条，禁报菜名物价/气味）</span>
+              <textarea id="beatFiveFacts" rows="2" placeholder="只写马上参与打脸/破局的关键筹码或底细，别列天气/气味/道具价格"></textarea>
+            </label>
+            <label class="field">
+              <span>情绪 3 问（真实感受 / 想隐藏什么 / 下一句反击动作）</span>
+              <textarea id="beatEmoQuestions" rows="2" placeholder="1. 真实感受 2. 想藏什么 3. 下一句反击台词或动作"></textarea>
+            </label>
+            <label class="field field-wide">
+              <span>动作链状态推进节点（4–6 步干脆推进，不加无关闲笔）</span>
+              <textarea id="beatActionNodes" rows="3" placeholder="1. …&#10;2. …&#10;3. …"></textarea>
+            </label>
+            <label class="field">
+              <span>对话禁区（逼出潜台词）</span>
+              <input type="text" id="beatDialogueTaboo" placeholder="规定角色绝不准直接谈什么" />
+            </label>
+            <label class="field">
+              <span>章末钩子（类型 + 具体画面）</span>
+              <input type="text" id="beatHook" placeholder="动作中断 / 信息差 / 情绪反转 / 物件谜团" />
+            </label>
+          </div>
+        </div>
+
+        <!-- Editor / Highlight / Mobile Canvas -->
+        <div class="editor-stage">
+          <textarea id="chapterEditor" class="prose-editor" placeholder="在这里写正文，或点右侧【AI 副导演】按节点细纲生成。每章建议 2,400–2,700 字，短段推进…"></textarea>
+          <div id="highlightView" class="highlight-canvas hidden"></div>
+          <div id="mobileView" class="mobile-canvas hidden"></div>
+        </div>
+
+        <!-- Writer Status Bar (like Fanqie / Qidian author console) -->
+        <footer class="writer-statusbar">
+          <div class="status-left">
+            <span id="sbChapterWords">本章 0 字</span>
+            <span class="sep">·</span>
+            <span id="sbBookWords">全书 0 字</span>
+            <span class="sep">·</span>
+            <span id="sbTodayWords">今日码字 +0</span>
+            <span class="sep">·</span>
+            <span id="sbLastSaved">尚未保存</span>
+          </div>
+          <div class="status-right">
+            <span class="shortcut-tip">Ctrl+S 保存并存快照</span>
+            <button class="btn btn-ghost btn-xs" id="btnQuickExportChTxt">导出本章 TXT</button>
+          </div>
+        </footer>
+      </section>
+
+      <!-- VIEW: OUTLINE -->
+      <section class="view-pane" id="view-outline">
+        <div class="pane-scroll">
+          <div class="pane-header row-between">
+            <div>
+              <h2>总纲与滚动卷纲</h2>
+              <p>宏观锁死、当前卷精细、章纲提前 20–30 章滚动推进</p>
+            </div>
+            <div class="row-actions">
+              <button class="btn btn-primary btn-sm" id="btnImportOutlineView">📥 导入大纲 / 细纲文件</button>
+            </div>
+          </div>
+          <div class="form-grid-2">
+            <label class="field">
+              <span>书名</span>
+              <input type="text" id="outTitle" />
+            </label>
+            <label class="field">
+              <span>作者笔名（用于导出署名）</span>
+              <input type="text" id="outAuthor" placeholder="如：墨骨客" />
+            </label>
+            <label class="field">
+              <span>题材标签 & 目标体量</span>
+              <div class="inline-pair">
+                <input type="text" id="outGenre" placeholder="如：都市日常 / 体制外平事" />
+                <input type="text" id="outTargetWords" placeholder="如：200万字" />
+              </div>
+            </label>
+            <label class="field">
+              <span>作品简介（导出 TXT / Markdown 头部展示）</span>
+              <textarea id="outDescription" rows="2" placeholder="简短介绍故事卖点或主线梗概，留空则自动回退高概念"></textarea>
+            </label>
+            <label class="field field-wide">
+              <span>高概念一句话（必须带反差处境、痛点或嚣张期待）</span>
+              <textarea id="outHighConcept" rows="2"></textarea>
+            </label>
+            <label class="field">
+              <span>核心能力 / 金手指与硬限制（无限制必崩）</span>
+              <textarea id="outGoldenFinger" rows="3"></textarea>
+            </label>
+            <label class="field">
+              <span>主角性格缺陷与执念（必须真的惹事并付代价）</span>
+              <textarea id="outFlaw" rows="3"></textarea>
+            </label>
+            <label class="field field-wide">
+              <span>长篇防崩铁律（战力/资源封顶表、反派退场规则、换图节奏）</span>
+              <textarea id="outAntiCollapse" rows="3"></textarea>
+            </label>
+            <label class="field field-wide">
+              <span>分卷大地图（撑满 200 万字的换地图/换业态规划）</span>
+              <textarea id="outVolumeMap" rows="6"></textarea>
+            </label>
+            <label class="field field-wide">
+              <span>当前滚动卷纲（三幕 + 2 条呼应支线 + 换图大钩子）</span>
+              <textarea id="outCurrentVolume" rows="8"></textarea>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: CODEX -->
+      <section class="view-pane" id="view-codex">
+        <div class="pane-scroll">
+          <div class="pane-header row-between">
+            <div>
+              <h2>设定库 Codex（关键词自动注入）</h2>
+              <p>写细纲时只要提到姓名或别名，生成正文会自动带入对应设定与红线</p>
+            </div>
+            <button class="btn btn-primary btn-sm" id="btnAddCodex">+ 新增设定条目</button>
+          </div>
+          <div class="filter-bar" id="codexFilterBar">
+            <button class="filter-pill active" data-type="all">全部</button>
+            <button class="filter-pill" data-type="character">角色卡</button>
+            <button class="filter-pill" data-type="villain">反派利益链</button>
+            <button class="filter-pill" data-type="location">地点</button>
+            <button class="filter-pill" data-type="rule">规则/道具</button>
+          </div>
+          <div class="codex-grid" id="codexGrid"></div>
+        </div>
+      </section>
+
+      <!-- VIEW: LEDGER & FORESHADOWING -->
+      <section class="view-pane" id="view-ledger">
+        <div class="pane-scroll">
+          <div class="pane-header">
+            <h2>状态账本 & 伏笔矩阵</h2>
+            <p>把记忆外置到文件里，根治长篇吃书、时间错乱与伏笔蒸发</p>
+          </div>
+
+          <div class="card-block">
+            <div class="row-between">
+              <h3>当前状态账本（每章完稿更新）</h3>
+              <button class="btn btn-ghost btn-xs" id="btnExtractLedgerQuick">用 AI 从当前章提炼更新</button>
+            </div>
+            <textarea id="ledgerInput" rows="8" placeholder="记录当前时间点、地点、资产、人情欠账、人物年龄称呼锁定、未解决危机…"></textarea>
+          </div>
+
+          <div class="card-block">
+            <div class="row-between">
+              <h3>伏笔矩阵（埋 — 推 — 收）</h3>
+              <button class="btn btn-primary btn-xs" id="btnAddForeshadow">+ 添加伏笔</button>
+            </div>
+            <div class="table-wrap">
+              <table class="foreshadow-table">
+                <thead>
+                  <tr>
+                    <th style="width:66px">编号</th>
+                    <th>伏笔内容</th>
+                    <th style="width:90px">埋设章</th>
+                    <th style="width:110px">推进章</th>
+                    <th style="width:110px">回收章</th>
+                    <th style="width:94px">状态</th>
+                    <th style="width:46px"></th>
+                  </tr>
+                </thead>
+                <tbody id="foreshadowBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Right Rail: Live Auditor & AI Copilot -->
+    <aside class="sidebar-right">
+      <div class="right-tabs">
+        <button class="right-tab active" data-rtab="audit">实时 AI 味审计</button>
+        <button class="right-tab" data-rtab="copilot">AI 副导演（一键去AI）</button>
+      </div>
+
+      <!-- RIGHT TAB 1: AUDIT -->
+      <div class="right-pane active" id="rtab-audit">
+        <div class="score-duo">
+          <div class="score-card">
+            <div class="score-label">去 AI 清洁度</div>
+            <div class="score-value" id="scoreAi">--</div>
+            <div class="score-sub" id="scoreAiSub">L1/L2/L3 与突发度</div>
+          </div>
+          <div class="score-card">
+            <div class="score-label">番茄格式达标</div>
+            <div class="score-value" id="scoreFormat">--</div>
+            <div class="score-sub" id="scoreFormatSub">字数/短段/对话/逗句</div>
+          </div>
+        </div>
+
+        <div class="metrics-grid" id="metricsGrid"></div>
+
+        <div class="audit-section">
+          <div class="row-between">
+            <h4>实时命中明细</h4>
+            <button class="btn btn-ghost btn-xs" id="btnJumpHighlight">高亮查看</button>
+          </div>
+          <div id="issuesList" class="issues-list"></div>
+          <button class="btn btn-accent btn-full btn-sm" id="btnFixHitsShortcut">→ 用 AI 定向清除以上命中项</button>
+        </div>
+
+        <details class="audit-collapse" open>
+          <summary>五维信息密度自检（全无即注水）</summary>
+          <div id="fiveDimList" class="check-list"></div>
+        </details>
+
+        <details class="audit-collapse">
+          <summary>发稿前 6 问盲读核对（脚本抓不到的）</summary>
+          <div id="blindReadList" class="check-list"></div>
+        </details>
+      </div>
+
+      <!-- RIGHT TAB 2: AI COPILOT -->
+      <div class="right-pane" id="rtab-copilot">
+        <div class="copilot-controls">
+          <button class="btn btn-oneclick-deai btn-full" id="btnOneClickDeAi" title="一键自动串联：按细纲写足量初稿 → 自动审计除味与戏份补实（稳守2400+字）">⚡ 一键全流程去 AI 精写（稳守 2,400+ 字）</button>
+          <label class="field">
+            <span>选择写作 / 剧情工具（也可单独运行某一步）</span>
+            <select id="toolSelect"></select>
+          </label>
+          <p class="tool-desc" id="toolDesc"></p>
+
+          <div class="context-bar" id="copilotContextBar"></div>
+
+          <label class="field">
+            <span>补充指令 / 指定反派 / 粘贴对标拆书正文（选填）</span>
+            <textarea id="copilotExtra" rows="3" placeholder="例如：把反派换成二舅钱副科长；或粘贴 1–3 章爆款样本用于拆书…"></textarea>
+          </label>
+
+          <div class="copilot-btn-row">
+            <button class="btn btn-primary" id="btnRunTool">▶ 调用 API 生成</button>
+            <button class="btn btn-danger hidden" id="btnCancelTool">⏹ 取消生成</button>
+            <button class="btn btn-accent" id="btnCopyPrompt">📋 复制提示词</button>
+          </div>
+          <details class="copilot-advanced">
+            <summary>高级提示词与输出工具</summary>
+            <div class="copilot-adv-grid">
+              <button class="btn btn-ghost btn-xs" id="btnCopySystem" title="贴进 AI Studio 的 System Instructions 或 Gemini Gem 的 Instructions">只复制 System</button>
+              <button class="btn btn-ghost btn-xs" id="btnCopyUser" title="已锁死 System/Gem 时，每次只复制并贴这一段">只复制 User</button>
+              <button class="btn btn-ghost btn-xs" id="btnPreviewPrompt">👁 预览组装</button>
+              <button class="btn btn-ghost btn-xs" id="btnCopyOutput">复制输出</button>
+            </div>
+          </details>
+        </div>
+
+        <div class="copilot-output-wrap">
+          <div class="row-between">
+            <span class="output-label" id="copilotStatus">免 Key：点“复制提示词”→ 发给 AI → 点“粘贴 AI 回答”→ 点“回填正文”</span>
+            <div class="output-actions">
+              <button class="btn btn-ghost btn-xs" id="btnPasteOutput" title="把从 Gemini/AI Studio 复制的结果直接贴入下方">📥 粘贴 AI 回答</button>
+              <button class="btn btn-primary btn-xs" id="btnApplyOutput">回填正文</button>
+              <button class="btn btn-ghost btn-xs hidden" id="btnUndoApply" title="撤销最近一次 AI 回填，恢复原有内容">↩ 撤销回填</button>
+              <button class="btn btn-ghost btn-xs" id="btnAppendOutput">追加</button>
+            </div>
+          </div>
+          <textarea id="copilotOutput" class="copilot-output" placeholder="AI 生成结果或粘贴的 AI 回答会显示在这里…"></textarea>
+        </div>
+      </div>
+    </aside>
+  </div>
+  <div class="drawer-backdrop hidden" id="rightDrawerBackdrop" aria-hidden="true"></div>
+
+  <!-- MODAL: API SETTINGS -->
+  <div class="modal-backdrop hidden" id="apiModal" role="dialog" aria-modal="true" aria-label="模型与 API 配置">
+    <div class="modal-card modal-card-api">
+      <div class="modal-head">
+        <h3>模型与 API 配置</h3>
+        <button class="btn-icon" data-close-modal="apiModal" aria-label="关闭弹窗">✕</button>
+      </div>
+      <div class="modal-body">
+        <label class="field">
+          <span>快捷服务商预设</span>
+          <select id="apiPresetSelect"></select>
+        </label>
+        <div class="form-grid-2">
+          <label class="field">
+            <span>接口协议</span>
+            <select id="apiProvider">
+              <option value="openai">OpenAI 兼容 (/chat/completions)</option>
+              <option value="anthropic">Anthropic 原生 (/v1/messages)</option>
+              <option value="gemini">Google Gemini 原生 REST</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>采样温度 (Temperature)</span>
+            <input type="number" id="apiTemp" min="0" max="1.5" step="0.05" value="0.6" />
+          </label>
+        </div>
+        <label class="field">
+          <span>Base URL</span>
+          <input type="text" id="apiBaseUrl" placeholder="https://api.deepseek.com/v1" />
+        </label>
+        <label class="field">
+          <span>API Key（本地 Ollama 可留空）</span>
+          <div class="api-key-row">
+            <input type="password" id="apiKey" placeholder="sk-..." />
+            <button type="button" class="btn btn-ghost btn-xs" id="btnToggleApiKey">显示</button>
+            <button type="button" class="btn btn-ghost btn-xs" id="btnClearApiKey">清除 Key</button>
+          </div>
+        </label>
+        <div class="form-grid-2">
+          <label class="field">
+            <span>规划 / 大纲 / 剧本医生模型</span>
+            <select id="apiPlanModelSelect" aria-label="选择规划模型"></select>
+            <input type="text" id="apiPlanModel" placeholder="或手动输入模型 ID，如 deepseek-chat" />
+          </label>
+          <label class="field">
+            <span>正文执笔 / 对白精修模型</span>
+            <select id="apiWriteModelSelect" aria-label="选择正文执笔模型"></select>
+            <input type="text" id="apiWriteModel" placeholder="或手动输入模型 ID，如 qwen4-max" />
+          </label>
+        </div>
+        <div class="api-compat-box">
+          <div class="custom-models-head row-between">
+            <span>稳定性与中转兼容（防错字 / 防复读失控）</span>
+            <button type="button" class="btn btn-ghost btn-xs" id="btnApplyQwenSafe" title="一键套用千问与第三方中转最稳参数：温度 0.5 + 轻量防崩提示词 + 防复读 0.3 + 关闭流式">🔧 一键套用千问/中转防崩参数</button>
+          </div>
+          <div class="form-grid-2">
+            <label class="field">
+              <span>去 AI 提示词强度</span>
+              <select id="apiPromptMode">
+                <option value="auto">自动适配（千问/轻量模型自动切防崩版）</option>
+                <option value="standard">标准严苛版（满血 DeepSeek/Claude/Gemini）</option>
+                <option value="lite">轻量防崩兼容版（千问/中转防错字推荐）</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>防复读惩罚 (Presence 0–1.5)</span>
+              <input type="number" id="apiPresencePenalty" min="0" max="1.5" step="0.1" value="0" placeholder="0（千问/易复读建议 0.3）" />
+            </label>
+          </div>
+          <div class="api-compat-flags">
+            <label class="compat-check">
+              <input type="checkbox" id="apiDisableStream" />
+              <span>关闭流式输出（非流式兼容模式：若千问/中转站流式乱字、掉字或报错请勾选）</span>
+            </label>
+            <label class="compat-check" id="apiCloudSyncWrap">
+              <input type="checkbox" id="apiCloudSync" checked />
+              <span>☁ 随当前登录账号加密同步 API 配置与自定义模型（公司/家里换电脑登录自动带入，AES-256 加密存储）</span>
+            </label>
+          </div>
+        </div>
+        <div class="custom-models-box">
+          <div class="custom-models-head row-between">
+            <span>可用模型列表 & 我的自定义模型</span>
+            <button type="button" class="btn btn-primary btn-xs" id="btnFetchModels" title="从当前 Base URL 自动拉取服务端支持的所有模型并填入上方下拉框">🔄 获取可用模型</button>
+          </div>
+          <div class="custom-models-add-row">
+            <input type="text" id="newCustomModelId" placeholder="手动添加模型 ID（如 gemini-2.5-pro / deepseek-chat）" />
+            <input type="text" id="newCustomModelLabel" placeholder="备注名（选填，如 写正文主力）" />
+            <button type="button" class="btn btn-ghost btn-xs" id="btnAddCustomModel">+ 添加模型</button>
+          </div>
+          <div class="custom-models-chips" id="customModelsChips"></div>
+        </div>
+        <div class="api-test-result hidden" id="apiTestResult"></div>
+        <p class="tiny-hint">API Key 不会写入作品导出 JSON；开启账号云同步时采用服务端 AES-256-GCM 加密保存，关闭云同步则仅存当前浏览器 localStorage。</p>
+      </div>
+      <div class="modal-foot modal-foot-split">
+        <button type="button" class="btn btn-ghost" id="btnTestApi">🔌 测试连接</button>
+        <div class="modal-foot-right">
+          <button type="button" class="btn btn-ghost" data-close-modal="apiModal">取消</button>
+          <button type="button" class="btn btn-primary" id="btnSaveApi">保存配置</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: NEW PROJECT -->
+  <div class="modal-backdrop hidden" id="newProjectModal" role="dialog" aria-modal="true" aria-label="新建长篇作品">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>新建长篇作品</h3>
+        <button class="btn-icon" data-close-modal="newProjectModal" aria-label="关闭弹窗">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid-2">
+          <label class="field">
+            <span>书名</span>
+            <input type="text" id="newProjTitle" placeholder="例如：我在老街收破烂，顺手搬空了全球藏馆" />
+          </label>
+          <label class="field">
+            <span>作者笔名</span>
+            <input type="text" id="newProjAuthor" placeholder="如：墨骨客" />
+          </label>
+        </div>
+        <div class="form-grid-2">
+          <label class="field">
+            <span>题材分类</span>
+            <input type="text" id="newProjGenre" placeholder="都市日常 / 都市高武 / 悬疑脑洞" />
+          </label>
+          <label class="field">
+            <span>目标体量</span>
+            <input type="text" id="newProjWords" value="200万字" />
+          </label>
+        </div>
+        <label class="field">
+          <span>作品简介（选填）</span>
+          <textarea id="newProjDesc" rows="2" placeholder="用于全书导出的简介展示，留空则使用高概念"></textarea>
+        </label>
+        <label class="field">
+          <span>高概念一句话</span>
+          <textarea id="newProjConcept" rows="3" placeholder="主角处境 + 核心能力/限制 + 爽点预期"></textarea>
+        </label>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-ghost" data-close-modal="newProjectModal">取消</button>
+        <button class="btn btn-primary" id="btnCreateProject">创建并进入</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: VERSION HISTORY -->
+  <div class="modal-backdrop hidden" id="historyModal" role="dialog" aria-modal="true" aria-label="历史版本快照">
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <h3 id="historyModalTitle">历史版本快照</h3>
+        <button class="btn-icon" data-close-modal="historyModal" aria-label="关闭弹窗">✕</button>
+      </div>
+      <div class="history-layout">
+        <div class="history-list" id="historyList"></div>
+        <div class="history-preview-wrap">
+          <div class="history-diff-bar" id="historyDiffBar">选择左侧版本查看对比与全文</div>
+          <textarea id="historyPreviewText" class="history-preview" readonly placeholder="点击左侧某个快照预览内容…"></textarea>
+          <div class="history-actions">
+            <span class="tiny-hint">恢复前会自动再备份当前正文，放心回滚</span>
+            <button class="btn btn-primary btn-sm" id="btnRestoreSnapshot" disabled>一键恢复此版本</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: EXPORT & BACKUP -->
+  <div class="modal-backdrop hidden" id="exportModal" role="dialog" aria-modal="true" aria-label="导出、下载与数据备份">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>导出、下载与数据备份</h3>
+        <button class="btn-icon" data-close-modal="exportModal" aria-label="关闭弹窗">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="export-option-grid">
+          <button class="export-tile" id="btnDoExportChTxt">
+            <strong>导出当前章 TXT</strong>
+            <span>全角双空格缩进，可直接粘进番茄/起点后台</span>
+          </button>
+          <button class="export-tile" id="btnDoExportBookTxt">
+            <strong>下载全书 TXT 合集</strong>
+            <span>含书名、简介与全部未删章节</span>
+          </button>
+          <button class="export-tile" id="btnDoExportBookMd">
+            <strong>下载全书 Markdown</strong>
+            <span>适合归档到 Obsidian / Notion</span>
+          </button>
+          <button class="export-tile" id="btnDoExportFolder">
+            <strong>写入本地导出目录</strong>
+            <span>同步到 data/exports/ 文件夹（分章 MD）</span>
+          </button>
+          <button class="export-tile" id="btnDoBackupJson">
+            <strong>下载完整 JSON 备份（含历史快照）</strong>
+            <span>打包总纲、Codex、账本、伏笔、全部章节及 history 快照</span>
+          </button>
+          <button class="export-tile" id="btnDoImportJson">
+            <strong>导入 JSON 恢复作品</strong>
+            <span>从本地备份文件恢复或迁移新作品</span>
+          </button>
+          <button class="export-tile" id="btnDoImportOutlineModal">
+            <strong>导入大纲 / 细纲（MD / TXT）</strong>
+            <span>自动解析总纲、卷纲、角色卡与批量逐章细纲</span>
+          </button>
+        </div>
+        <input type="file" id="importJsonInput" accept=".json,application/json" class="hidden" />
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: IMPORT OUTLINE & CHAPTER BEATS (.md / .txt) -->
+  <div class="modal-backdrop hidden" id="importOutlineModal" role="dialog" aria-modal="true" aria-label="导入大纲与细纲文件">
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <h3>📥 导入大纲 / 细纲文件（支持 .md / .txt）</h3>
+        <button class="btn-icon" data-close-modal="importOutlineModal" aria-label="关闭弹窗">✕</button>
+      </div>
+      <div class="modal-body import-outline-body">
+        <div class="form-grid-2">
+          <label class="field">
+            <span>导入模式</span>
+            <select id="importOutlineMode">
+              <option value="smart">智能识别：总纲 + 批量逐章细纲 + 角色卡（推荐）</option>
+              <option value="outline_only">仅导入总纲与滚动卷纲</option>
+              <option value="chapters_batch">仅批量导入/生成逐章细纲目录</option>
+              <option value="beat_single">仅导入到当前章 7 格细纲</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>导入目标作品</span>
+            <select id="importOutlineTarget">
+              <option value="current">导入到当前打开的作品（保留已有正文）</option>
+              <option value="new_book">自动新建一本独立作品并导入</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="import-file-bar">
+          <button type="button" class="btn btn-primary btn-sm" id="btnPickOutlineFile">📂 选择本地 .md / .txt 文件</button>
+          <span class="tiny-hint" id="importOutlineFileName">支持 UTF-8 与 Windows GBK/GB18030 编码，也可直接把内容粘贴到下方文本框</span>
+          <input type="file" id="importOutlineFileInput" accept=".md,.txt,.markdown,text/plain,text/markdown" class="hidden" />
+        </div>
+
+        <label class="field">
+          <span>待解析文本（选文件后自动填入，可直接编辑或粘贴）</span>
+          <textarea id="importOutlineTextarea" rows="7" placeholder="粘贴总纲（支持【高概念】【分卷大地图】或 Markdown #/## 分节）及逐章细纲（支持“* **第 1 章《标题》** 内容”或“### 第1章 标题”）…"></textarea>
+        </label>
+
+        <div class="import-options-row">
+          <label class="check-item"><input type="checkbox" id="chkImportOverwriteOutline" checked /><span>覆盖已有总纲字段（不勾选仅补空白项）</span></label>
+          <label class="check-item"><input type="checkbox" id="chkImportOverwriteBeats" checked /><span>覆盖已有章节细纲（绝不碰已写正文）</span></label>
+          <label class="check-item"><input type="checkbox" id="chkImportCodex" checked /><span>同步导入识别到的角色/反派卡 Codex</span></label>
+        </div>
+
+        <div class="import-preview-box" id="importOutlinePreview">
+          <div class="tiny-hint">选择文件或粘贴文本后，这里会实时显示解析预览（已识别总纲项、逐章细纲数与前几章标题），确认无误再导入。</div>
+        </div>
+      </div>
+      <div class="modal-foot modal-foot-split">
+        <span class="tiny-hint">安全承诺：导入细纲绝不会覆盖或删除已写好的章节正文</span>
+        <div class="modal-foot-right">
+          <button type="button" class="btn btn-ghost" data-close-modal="importOutlineModal">取消</button>
+          <button type="button" class="btn btn-primary" id="btnConfirmImportOutline" disabled>确认导入</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: DELETE PROJECT CONFIRM -->
+  <div class="modal-backdrop hidden" id="deleteProjectModal" role="dialog" aria-modal="true" aria-label="删除作品确认">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>删除作品确认</h3>
+        <button class="btn-icon" data-close-modal="deleteProjectModal" aria-label="关闭弹窗">✕</button>
+      </div>
+      <div class="modal-body">
+        <p style="margin:0;line-height:1.6;">确认永久删除作品 <strong id="deleteProjName"></strong> 吗？删除前服务端会在 <code>data/backups/</code> 自动保留一份最后备份。</p>
+        <label class="check-item">
+          <input type="checkbox" id="chkDeleteCleanup" />
+          <span>同时删除该作品的历史快照（<code>data/history/</code>）与导出文件（<code>data/exports/</code>）</span>
+        </label>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-close-modal="deleteProjectModal">取消</button>
+        <button type="button" class="btn btn-danger" id="btnConfirmDeleteProject">确认删除</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- AUTH OVERLAY: MULTI-DEVICE ACCOUNT LOGIN & REGISTER -->
+  <div class="auth-overlay hidden" id="authOverlay" role="dialog" aria-modal="true" aria-label="墨骨写作台账号登录">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="welcome-stamp">墨</div>
+        <h2>墨骨 · 去AI化小说写作工作台</h2>
+        <p>公司与家里任意电脑打开网址，登录同一账号即可无缝同步书库与模型配置</p>
+      </div>
+
+      <div class="auth-setup-banner hidden" id="authSetupHint">
+        ✨ 欢迎启用跨设备账号系统！请先注册你的专属写作账号。
+      </div>
+
+      <div class="auth-tabs">
+        <button type="button" class="auth-tab active" data-auth-tab="login" id="tabAuthLogin">账号登录</button>
+        <button type="button" class="auth-tab" data-auth-tab="register" id="tabAuthRegister">注册新账号</button>
+      </div>
+
+      <form class="auth-form" id="authForm">
+        <label class="field">
+          <span>登录账号（字母、数字或中文，不含空格）</span>
+          <input type="text" id="authUsername" autocomplete="username" placeholder="例如：suixin" required />
+        </label>
+        <label class="field">
+          <span>登录密码（至少 6 位）</span>
+          <input type="password" id="authPassword" autocomplete="current-password" placeholder="请输入至少 6 位密码" required />
+        </label>
+        <label class="field hidden" id="authDisplayNameField">
+          <span>作家笔名 / 显示名称（选填）</span>
+          <input type="text" id="authDisplayName" placeholder="例如：随心（留空则同账号名）" />
+        </label>
+        <label class="compat-check auth-claim-box hidden" id="authClaimBox">
+          <input type="checkbox" id="chkClaimLocalBooks" checked />
+          <span id="authClaimText">将本机现有未归属书稿自动迁入此账号（保留全部章节与快照）</span>
+        </label>
+        <div class="api-test-result bad hidden" id="authErrorMsg"></div>
+        <button type="submit" class="btn btn-primary btn-full auth-submit-btn" id="btnAuthSubmit">登录进入写作台</button>
+      </form>
+      <p class="tiny-hint auth-foot-hint">开源多用户架构：每位作者的书库与加密配置完全独立隔离，30 天内免重复登录。</p>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toast"></div>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
